@@ -173,10 +173,16 @@ class AssociationGraph:
         
         # BFS
         queue = [(start_id, [start_id])]
-        visited = {start_id}
+        visited: set[str] = {start_id}
         
         while queue:
             current_id, path = queue.pop(0)
+            """
+                current_id: str
+                
+                path: list[str]
+            
+            """
             
             if len(path) > max_depth:
                 continue
@@ -224,7 +230,7 @@ class AssociationGraph:
                 
                 for assoc in associations:
 
-                    # Target is just the second topic
+                    # Target is just the second topic 
                     target = assoc.topic_two_id.lower()
                     
                     # Activation decays with distance
@@ -249,7 +255,7 @@ class AssociationGraph:
     
     def _update_metadata(self):
         """Update graph statistics."""
-        # TODO: fix
+        # TODO: fix, save to database 
         self.brain['associations']['metadata'] = {
             'total_concepts': len(self.graph),
             'total_associations': sum(len(assocs) for assocs in self.graph.values()),

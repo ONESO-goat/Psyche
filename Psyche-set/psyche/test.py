@@ -7,9 +7,9 @@ from helpers.python_.helpers import (
             Association,
             Memory,
             Topic,
-            BrainTypes,
-            EMOTIONS
+            BrainTypes
         )
+from emotions.emotion_schema import EMOTIONS
 from associations import ASO
 from typing import Final
 from datetime import datetime, timezone
