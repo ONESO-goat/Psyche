@@ -1,19 +1,24 @@
 from typing import (
     Final, 
     final, 
+    Any,
     LiteralString, 
     Sequence
 )
+
 import anthropic
+from helpers.python_.debugging_utils import claude_parse_json
 
 from settings import config, constraints
 
 class ContradictionAgent:
     def __init__(self, ai_model: str = "claude"):
+        ai_model = ai_model.lower().strip()
         if ai_model not in constraints.Constraints.VALID_AI_MODELS:
             raise RuntimeError(f"'{ai_model}' is not valid")
-        
-        self.ai, self.ai_model = self._initAgent(ai_model=ai_model)
+
+        self.backend = ai_model
+        self.ai, self.ai_model = self._initAgent(ai_model=self.backend)
 
     def _initAgent(self, ai_model: Sequence[str]):
         if ai_model == "ollama":
@@ -30,12 +35,16 @@ class ContradictionAgent:
             claude_model = getattr(config.Config, "claude_model", "claude-sonnet-5-5")
             return claude, claude_model
         else:
-            raise NotImplementedError(f"""
-                    (contradiction_layer/contradiction.py): '{ai_model}' either is invalid or not yet implemented.
-                """)
+            self.lazy_err("contradiction_layer/contradiction.py")
 
-    def fact_check(general_theory: Sequence[str]): # read only
-        pass
+    def fact_check(self, general_theory: Sequence[str]): # read only
+        """Agent fact checks the general's statement. This is for accuracy"""
+
+        
+        if self.backend == "claude":
+            return self._claude(general_theory)
+        else:
+            self.lazy_err("contradiction_layer/fact_check.py")
 
     @final
     @property
@@ -54,3 +63,45 @@ class ContradictionAgent:
     @property
     def version():
         return "1.0"
+
+
+    def _claude(self, general_theory: str) -> dict[str, Any] | None:
+        try:
+          
+
+            response = self.ai.messages.create(
+                model=self.ai_model,
+                max_tokens=constraints.Constraints.MAX_TOKENS,
+                system=self.prompt,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": general_theory
+                                
+                            },
+                            {
+                                "type": "text",
+                                "text": self.prompt
+                            }
+                        ],
+                    }
+                ],
+            )
+            
+            # Extract text blocks and ensure it starts with the opening brace
+            text_content = "".join([block.text for block in response.content if hasattr(block, "text")])
+            if not text_content.strip().startswith("{"):
+                text_content = "{" + text_content
+                
+            return claude_parse_json(text_content)
+        except Exception:
+            #log.exception("Claude request failed")
+            return None
+
+    def lazy_err(self, f:str):
+        raise NotImplementedError(f"""
+            {f}: '{self.backend}' either is invalid or not yet implemented.
+        """)
