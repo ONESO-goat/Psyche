@@ -30,11 +30,6 @@ class BrainTypes(Enum):
 
 Logger = logging.Logger("psyche")
 
-class BrainCreationError(Exception):
-    pass
-
-class SchemaCreationError(Exception):
-    pass
 
 
 
@@ -101,6 +96,7 @@ class Brain(BaseModel):
             self.brain_memories[memory_id] = memory_BaseModel
         except Exception as ex:
             raise ex
+        
     def commit(self) -> bool:
         """Commit to database. Returns true if saved, false otherwise."""
         raise NotImplementedError("Brain.Commit() yet to exist")

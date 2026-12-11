@@ -3,13 +3,17 @@ from typing import (
     final, 
     Any,
     LiteralString, 
-    Sequence
+    Sequence,
+    TYPE_CHECKING
 )
 
 import anthropic
 from helpers.python_.debugging_utils import claude_parse_json
-
+from ._default_structure import default_options
 from settings import config, constraints
+from helpers.python_.exceptions_helpers import ContradictionError
+if TYPE_CHECKING:
+    from helpers.python_.metadata_structs import GeneralAgent
 
 class ContradictionAgent:
     def __init__(self, ai_model: str = "claude"):
@@ -37,42 +41,79 @@ class ContradictionAgent:
         else:
             self.lazy_err("contradiction_layer/contradiction.py")
 
-    def fact_check(self, general_theory: Sequence[str]): # read only
-        """Agent fact checks the general's statement. This is for accuracy"""
+    
+    def fact_check(self, general_theory: Sequence[str], options:dict[str,Any]={}): # read only
+        """Agent fact checks the general's statement. This is for accuracy.
+        For now, the contradiction layer will just be rule based. AI pretty much just fact checks"""
 
+        """
+            Structure includes general details that would be added to the prompt.
+            options = {
+                "structure": {"general": General}
+            }
+        """
+
+        errMsg = "Contradiction layer failed to capture General in structure: "
+                
+        options = default_options() | options # this is combining options with the default, overlapping 
+
+        generals_details: str = ""
         
+        general = options.get("structured").get("general")
+                    
+        if general is not None:
+            if not isinstance(general, GeneralAgent) or not general.general_id:
+                raise ContradictionError(
+                    errMsg+"general is invalid or missing parameters (e.q. general_id)"
+                )
+            
+            generals_details = f"""
+                The General's ID: {general.general_id}
+                The General's Niche: {general.domain}
+                The General's Type: {general.type}
+            """
+
+        system_prompt = self.prompt(generals_details=generals_details)
+            
+
         if self.backend == "claude":
-            return self._claude(general_theory)
+            return self._claude(general_theory=general_theory, system_prompt=system_prompt)
         else:
             self.lazy_err("contradiction_layer/fact_check.py")
 
     @final
-    @property
-    def prompt():
-        """For now, the contradiction layer will just be rule based. AI pretty much just fact checks"""
-        # TODO: Make the prompt better
-        PROMPT: Final[LiteralString] = """
+    def prompt(details:str = "")->str:
+        """Build the system prompt for the contradiction-detection layer."""
 
-        Fact check 
+        context_block = f"General Details:\n{details.strip()}\n\n" if details.strip() else ""
 
-        """.strip()
+        return (
+            f"{context_block}"
+            "Role: You are a strict fact-checking and contradiction-detection layer.\n"
+            "Task: Evaluate the user's claim against the provided Reference Context (and verified facts if no context is given).\n\n"
+            "Instructions:\n"
+            "- Identify any direct contradictions, logical inconsistencies, or unsupported assertions.\n"
+            "- Quote the exact conflicting text from the Reference Context when a contradiction is found.\n"
+            "- Do not assume or extrapolate beyond what is explicitly stated.\n"
+            "- Classify the result strictly as: CONTRADICTION, SUPPORTED, or UNVERIFIABLE.\n"
+            "- Provide a brief, objective explanation for your classification."
+    ).strip()
 
 
-        return PROMPT
 
     @property
     def version():
         return "1.0"
 
 
-    def _claude(self, general_theory: str) -> dict[str, Any] | None:
+    def _claude(self, general_theory: str, system_prompt:str) -> dict[str, Any] | None:
         try:
           
 
             response = self.ai.messages.create(
                 model=self.ai_model,
                 max_tokens=constraints.Constraints.MAX_TOKENS,
-                system=self.prompt,
+                system=system_prompt,
                 messages=[
                     {
                         "role": "user",
@@ -84,7 +125,7 @@ class ContradictionAgent:
                             },
                             {
                                 "type": "text",
-                                "text": self.prompt
+                                "text": system_prompt
                             }
                         ],
                     }
@@ -97,6 +138,7 @@ class ContradictionAgent:
                 text_content = "{" + text_content
                 
             return claude_parse_json(text_content)
+        
         except Exception:
             #log.exception("Claude request failed")
             return None
@@ -105,3 +147,5 @@ class ContradictionAgent:
         raise NotImplementedError(f"""
             {f}: '{self.backend}' either is invalid or not yet implemented.
         """)
+
+   
